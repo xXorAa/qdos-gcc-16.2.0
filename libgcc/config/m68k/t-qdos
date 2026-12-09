@@ -1,0 +1,9 @@
+# Use the portable libgcc arithmetic instead of GNU-style m68k inline assembly.
+HOST_LIBGCC2_CFLAGS = -DNO_ASM
+LIBGCC2_DEBUG_CFLAGS = -g0
+LIB2_DIVMOD_EXCEPTION_FLAGS = -fno-exceptions
+
+# This target does not support exception unwinding or emulated TLS.
+override LIB2ADDEH =
+override LIB2ADDEHSTATIC =
+override LIB2ADDEHSHARED =

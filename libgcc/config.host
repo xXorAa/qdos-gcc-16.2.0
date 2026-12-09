@@ -1018,6 +1018,9 @@ m32r-*-elf*)
 m32rle-*-elf*)
 	tmake_file=t-fdpbit
 	;;
+m68k-*-qdos*)
+	tmake_file="$tmake_file t-fdpbit m68k/t-qdos"
+	;;
 m68k-*-elf* | fido-*-elf)
 	tmake_file="$tmake_file m68k/t-floatlib"
 	;;
