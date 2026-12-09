@@ -19,6 +19,7 @@ qdos_output_opcode (FILE *f, const char **p)
   const char *s = *p;
   size_t n = strcspn(s, " \t\n");
   if (n == 6 && !strncmp(s,"link.w",6)) { fputs("link",f); *p += n; }
+  else if (!strncmp (s, "mov%.", 5)) { fputs ("move", f); *p += 3; }
   else if (n == 3 && !strncmp(s,"jra",3)) { fputs("bra",f); *p += n; }
   else if (n == 4 && !strncmp(s,"jbsr",4)) { fputs("jsr",f); *p += n; }
   else if (n >= 3 && s[0]=='j' && s[1]=='b') { ++*p; }
