@@ -4,6 +4,15 @@ qdos_file_start (void)
 {
   fputs ("\t.sect\t.text\n\t.sect\t.rom\n\t.sect\t.data\n\t.sect\t.bss\n\t.sect\t.text\n", asm_out_file);
 }
+/* Keep zero-initialized storage in QDOS dataspace instead of the file.  */
+static section *
+qdos_select_section (tree decl, int reloc, unsigned HOST_WIDE_INT align)
+{
+  if (VAR_P (decl) && bss_initializer_p (decl))
+    return bss_section;
+  return default_select_section (decl, reloc, align);
+}
+
 void
 qdos_output_opcode (FILE *f, const char **p)
 {

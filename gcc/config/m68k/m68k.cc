@@ -401,6 +401,8 @@ TARGET_GNU_ATTRIBUTES (m68k_attribute_table,
 #define TARGET_LIBC_HAS_FUNCTION no_c99_libc_has_function
 #undef TARGET_ASM_FILE_START
 #define TARGET_ASM_FILE_START qdos_file_start
+#undef TARGET_ASM_SELECT_SECTION
+#define TARGET_ASM_SELECT_SECTION qdos_select_section
 #undef TARGET_ASM_BYTE_OP
 #define TARGET_ASM_BYTE_OP "\t.data1\t"
 #undef TARGET_ASM_ALIGNED_HI_OP
