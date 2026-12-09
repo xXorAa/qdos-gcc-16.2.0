@@ -2458,6 +2458,13 @@ m32r-*-elf*)
 m32rle-*-elf*)
 	tm_file="elfos.h newlib-stdint.h m32r/little.h ${tm_file}"
 	;;
+m68k-*-qdos*)
+ default_m68k_cpu=68000
+ tm_file="${tm_file} m68k/qdos.h"
+ tm_defines="${tm_defines} MOTOROLA=1"
+ tmake_file="m68k/t-m68k"
+ use_collect2=no
+ ;;
 m68k-*-elf* | fido-*-elf*)
 	case ${target} in
 	fido-*-elf*)

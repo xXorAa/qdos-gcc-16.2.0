@@ -115,3 +115,7 @@ extern rtx m68k_legitimize_call_address (rtx);
 extern rtx m68k_legitimize_sibcall_address (rtx);
 extern int m68k_hard_regno_rename_ok(unsigned int, unsigned int);
 extern poly_int64 m68k_push_rounding (poly_int64);
+
+#ifdef TARGET_QDOS
+extern void qdos_output_opcode (FILE *, const char **);
+#endif

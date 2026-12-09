@@ -64,6 +64,11 @@ along with GCC; see the file COPYING3.  If not see
 #include "insn-codes.h"
 #include "opts.h"
 #include "optabs.h"
+#include "optabs-libfuncs.h"
+#ifdef TARGET_QDOS
+#undef M68K_FP_REG_NAME
+#define M68K_FP_REG_NAME "a6"
+#endif
 #include "builtins.h"
 #include "rtl-iter.h"
 #include "toplev.h"
@@ -385,6 +390,28 @@ TARGET_GNU_ATTRIBUTES (m68k_attribute_table,
 #undef TARGET_DOCUMENTATION_NAME
 #define TARGET_DOCUMENTATION_NAME "m68k"
 
+
+#ifdef TARGET_QDOS
+#include "qdos.inc"
+#undef TARGET_PROMOTE_PROTOTYPES
+#define TARGET_PROMOTE_PROTOTYPES hook_bool_const_tree_false
+#undef TARGET_INIT_LIBFUNCS
+#define TARGET_INIT_LIBFUNCS qdos_init_libfuncs
+#undef TARGET_LIBC_HAS_FUNCTION
+#define TARGET_LIBC_HAS_FUNCTION no_c99_libc_has_function
+#undef TARGET_ASM_FILE_START
+#define TARGET_ASM_FILE_START qdos_file_start
+#undef TARGET_ASM_BYTE_OP
+#define TARGET_ASM_BYTE_OP "\t.data1\t"
+#undef TARGET_ASM_ALIGNED_HI_OP
+#define TARGET_ASM_ALIGNED_HI_OP "\t.data2\t"
+#undef TARGET_ASM_ALIGNED_SI_OP
+#define TARGET_ASM_ALIGNED_SI_OP "\t.data4\t"
+#undef TARGET_ASM_UNALIGNED_HI_OP
+#define TARGET_ASM_UNALIGNED_HI_OP "\t.data2\t"
+#undef TARGET_ASM_UNALIGNED_SI_OP
+#define TARGET_ASM_UNALIGNED_SI_OP "\t.data4\t"
+#endif
 struct gcc_target targetm = TARGET_INITIALIZER;
 
 /* Base flags for 68k ISAs.  */
@@ -567,6 +594,9 @@ m68k_option_override (void)
     target_mask |= MASK_CF_HWDIV;
   if ((m68k_cpu_flags & (FL_68881 | FL_CF_FPU)) != 0)
     target_mask |= MASK_HARD_FLOAT;
+#ifdef TARGET_QDOS
+  target_mask &= ~MASK_HARD_FLOAT;
+#endif
   target_flags |= target_mask & ~target_flags_explicit;
 
   /* Set the directly-usable versions of the -mcpu and -mtune settings.  */
@@ -623,7 +653,13 @@ m68k_option_override (void)
     {
       m68k_symbolic_call_var = M68K_SYMBOLIC_CALL_JSR;
 
+#ifdef TARGET_QDOS
+      /* JAS cannot relocate a PC-relative branch to an external symbol.
+         Symbolic sibling calls need an absolute, relocatable jump.  */
+      m68k_symbolic_jump = "jmp %a0";
+#else
       m68k_symbolic_jump = "jra %a0";
+#endif
     }
   else if (TARGET_ID_SHARED_LIBRARY)
     /* All addresses must be loaded from the GOT.  */
@@ -696,6 +732,14 @@ m68k_option_override (void)
     }
 
   SUBTARGET_OVERRIDE_OPTIONS;
+#ifdef TARGET_QDOS
+  flag_reorder_functions = 0;
+  flag_reorder_blocks_and_partition = 0;
+  if (flag_function_sections || flag_data_sections || flag_lto || flag_exceptions)
+    error ("QDOS R1 does not support separate sections, LTO or exceptions");
+  if (m68k_cpu != m68000 || TARGET_HARD_FLOAT || TARGET_SHORT || flag_pic)
+    error ("QDOS R1 requires 68000, software floating point, 32-bit int and non-PIC code");
+#endif
 
   /* Setup scheduling options.  */
   if (TUNE_CFV1)
@@ -1457,7 +1501,11 @@ m68k_function_arg_advance (cumulative_args_t cum_v,
 {
   CUMULATIVE_ARGS *cum = get_cumulative_args (cum_v);
 
+  #ifdef TARGET_QDOS
+  *cum += (arg.promoted_size_in_bytes () + 1) & ~1;
+#else
   *cum += (arg.promoted_size_in_bytes () + 3) & ~3;
+#endif
 }
 
 /* Convert X to a legitimate function call memory reference and return the
@@ -4263,6 +4311,19 @@ m68k_output_movem (rtx *operands, rtx pattern,
     operands[0] = gen_rtx_PRE_DEC (Pmode, SET_DEST (XVECEXP (pattern, 0, 0)));
   else
     operands[0] = gen_rtx_POST_INC (Pmode, SET_DEST (XVECEXP (pattern, 0, 0)));
+#ifdef TARGET_QDOS
+  {
+    static char templ[256];
+    char *p = templ;
+    p += sprintf(p, store_p ? "movem.l " : "movem.l %%a0,");
+    bool first_reg = true;
+    for (unsigned r=0; r<16; ++r)
+      if (mask & (1U << (automod_offset < 0 ? 15-r : r)))
+        { p += sprintf(p,"%s%s",first_reg ? "" : "/",M68K_REGNAME(r)); first_reg=false; }
+    if (store_p) sprintf(p,",%%a0");
+    return templ;
+  }
+#endif
   operands[1] = GEN_INT (mask);
   if (FP_REGNO_P (REGNO (XEXP (XVECEXP (pattern, 0, first), store_p))))
     {
@@ -4324,8 +4385,8 @@ output_addsi3 (rtx *operands)
 	  && (INTVAL (operands[2]) < -32768 || INTVAL (operands[2]) > 32767))
         return "move%.l %2,%0\n\tadd%.l %1,%0";
       if (GET_CODE (operands[2]) == REG)
-	return MOTOROLA ? "lea (%1,%2.l),%0" : "lea %1@(0,%2:l),%0";
-      return MOTOROLA ? "lea (%c2,%1),%0" : "lea %1@(%c2),%0";
+	return MOTOROLA ? "lea 0(%1,%2.l),%0" : "lea %1@(0,%2:l),%0";
+      return MOTOROLA ? "lea %c2(%1),%0" : "lea %1@(%c2),%0";
     }
   if (GET_CODE (operands[2]) == CONST_INT)
     {
@@ -4363,7 +4424,7 @@ output_addsi3 (rtx *operands)
 	  if (TUNE_68040)
 	    return "add%.w %2,%0";
 	  else
-	    return MOTOROLA ? "lea (%c2,%0),%0" : "lea %0@(%c2),%0";
+	    return MOTOROLA ? "lea %c2(%0),%0" : "lea %0@(%c2),%0";
 	}
     }
   return "add%.l %2,%0";
@@ -5050,7 +5111,12 @@ print_operand (FILE *file, rtx op, int letter)
   else if (GET_CODE (op) == MEM)
     {
       output_address (GET_MODE (op), XEXP (op, 0));
-      if (letter == 'd' && ! TARGET_68020
+      if (letter == 'd'
+#ifndef TARGET_QDOS
+      && ! TARGET_68020
+#else
+      && false
+#endif
 	  && CONSTANT_ADDRESS_P (XEXP (op, 0))
 	  && !(GET_CODE (XEXP (op, 0)) == CONST_INT
 	       && INTVAL (XEXP (op, 0)) < 0x8000
@@ -5269,7 +5335,11 @@ print_operand_address (FILE *file, rtx addr)
       if (GET_CODE (addr) == CONST_INT)
 	{
 	  /* (xxx).w or (xxx).l.  */
-	  if (IN_RANGE (INTVAL (addr), -0x8000, 0x7fff))
+	  if (IN_RANGE (INTVAL (addr), -0x8000, 0x7fff)
+#ifdef TARGET_QDOS
+          && false
+#endif
+          )
 	    fprintf (file, MOTOROLA ? "%d.w" : "%d:w", (int) INTVAL (addr));
 	  else
 	    fprintf (file, HOST_WIDE_INT_PRINT_DEC, INTVAL (addr));
@@ -5287,6 +5357,9 @@ print_operand_address (FILE *file, rtx addr)
 	     name ends in `.<letter>', as the last 2 characters can be
 	     mistaken as a size suffix.  Put the name in parentheses.  */
 	  if (GET_CODE (addr) == SYMBOL_REF
+#ifdef TARGET_QDOS
+          && false
+#endif
 	      && strlen (XSTR (addr, 0)) > 2
 	      && XSTR (addr, 0)[strlen (XSTR (addr, 0)) - 2] == '.')
 	    {
@@ -5318,6 +5391,10 @@ print_operand_address (FILE *file, rtx addr)
 	    {
 	      if (address.offset)
 		output_addr_const (file, address.offset);
+#ifdef TARGET_QDOS
+              else if (address.index)
+                fputc ('0', file);
+#endif
 
 	      putc ('(', file);
 	      if (address.base)
